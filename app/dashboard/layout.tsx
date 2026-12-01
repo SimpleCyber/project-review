@@ -5,7 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { 
-  FaHome, FaFileUpload, FaSignOutAlt, FaUserGraduate, FaBars, FaTimes, FaComments, FaGraduationCap
+  FaHome, FaFileUpload, FaSignOutAlt, FaUserGraduate, FaBars, FaTimes, FaGraduationCap, FaBook
 } from "react-icons/fa";
 import { db } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
@@ -132,6 +132,19 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             >
               <FaFileUpload size={16} className={pathname === "/dashboard/submit" ? "text-white" : "text-white/50"} />
               <span>Submit Project</span>
+            </Link>
+
+            <Link
+              href="/dashboard/resources"
+              onClick={() => setSidebarOpen(false)}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${
+                pathname === "/dashboard/resources"
+                  ? "bg-emerald text-white shadow-lg shadow-emerald/20" 
+                  : "text-white/70 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              <FaBook size={16} className={pathname === "/dashboard/resources" ? "text-white" : "text-white/50"} />
+              <span>Reference Kit</span>
             </Link>
 
 

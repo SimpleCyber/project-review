@@ -348,3 +348,33 @@ tr:hover td {
   border-color: var(--accent);
   background: var(--accent-light);
 }
+
+/* Hero SVG Animations */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes floatDelayed {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(8px); }
+}
+@keyframes dashFlow {
+  to { stroke-dashoffset: -48; }
+}
+@keyframes orbitSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.animate-float-slow {
+  animation: floatSlow 5s ease-in-out infinite;
+}
+.animate-float-delayed {
+  animation: floatDelayed 6s ease-in-out 0.8s infinite;
+}
+.animate-dash-flow {
+  animation: dashFlow 2.4s linear infinite;
+}
+.animate-orbit-spin {
+  animation: orbitSpin 28s linear infinite;
+  transform-origin: center;
+}
