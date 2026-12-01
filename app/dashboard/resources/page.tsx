@@ -47,29 +47,34 @@ export default function StudentResourcesPage() {
 
   const deliverables = [
     {
-      icon: <FaCheckCircle className="text-emerald-600" size={16} />,
-      title: "Reference Project Review",
-      desc: "Complete sample review structure and evaluation checklist.",
-    },
-    {
-      icon: <FaCode className="text-indigo-600" size={16} />,
-      title: "Black Book Source Code",
-      desc: "Ready-to-customize LaTeX source code for your final Black Book.",
-    },
-    {
       icon: <FaFilePdf className="text-rose-600" size={16} />,
-      title: "Black Book LaTeX Code PDF",
+      title: "Black Book PDF",
       desc: "Compiled reference PDF showing exact academic formatting.",
     },
     {
+      icon: <FaCode className="text-indigo-600" size={16} />,
+      title: "Black Book LaTeX Code",
+      desc: "Ready-to-customize LaTeX source code for your final Black Book.",
+    },
+    {
+      icon: <FaCheckCircle className="text-emerald-600" size={16} />,
+      title: "Final Report",
+      desc: "Complete final project report template ready for submission.",
+    },
+    {
       icon: <FaFilePowerpoint className="text-amber-600" size={16} />,
-      title: "Project Review PPTs",
-      desc: "Presentation slide decks tailored for milestone & final reviews.",
+      title: "Two Review PPTs",
+      desc: "Two structured presentation decks for milestone project reviews.",
+    },
+    {
+      icon: <FaFilePowerpoint className="text-teal-600" size={16} />,
+      title: "One Final Review PPT",
+      desc: "Final defense presentation slide deck for your final evaluation.",
     },
     {
       icon: <FaImage className="text-sky-600" size={16} />,
-      title: "Final Reports & Posters",
-      desc: "Exhibition poster and final report templates ready for submission.",
+      title: "One Poster",
+      desc: "High-impact academic exhibition poster template.",
     },
   ];
 

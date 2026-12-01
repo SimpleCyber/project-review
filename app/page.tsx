@@ -730,11 +730,12 @@ export default function LandingPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-sm text-slate-200">
                     {[
-                      "Reference Project Review",
-                      "Black Book Source Code",
-                      "Black Book LaTeX Code PDF",
-                      "Project Review PPTs",
-                      "Final Reports & Posters",
+                      "Black Book PDF",
+                      "Black Book LaTeX Code",
+                      "Final Report",
+                      "Two Review PPTs",
+                      "One Final Review PPT",
+                      "One Poster",
                     ].map((item) => (
                       <div key={item} className="flex items-center gap-2.5">
                         <FaCheckCircle
