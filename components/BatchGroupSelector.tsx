@@ -20,6 +20,7 @@ interface BatchGroupSelectorProps {
   groupId: string;
   onGroupChange: (groupId: string) => void;
   availableGroups: string[];
+  emptyGroupsText?: string;
 }
 
 export default function BatchGroupSelector({
@@ -32,6 +33,7 @@ export default function BatchGroupSelector({
   groupId,
   onGroupChange,
   availableGroups,
+  emptyGroupsText = "No groups available",
 }: BatchGroupSelectorProps) {
   const [openMenu, setOpenMenu] = useState<"year" | "group" | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -185,24 +187,33 @@ export default function BatchGroupSelector({
         </span>
         <button
           type="button"
+          disabled={availableGroups.length === 0}
           onClick={() =>
             setOpenMenu((prev) => (prev === "group" ? null : "group"))
           }
-          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-sm font-semibold transition-all cursor-pointer ${
-            openMenu === "group"
-              ? "bg-white border-emerald-500 ring-3 ring-emerald-500/15 text-slate-900"
-              : "bg-slate-50/70 border-slate-200 text-slate-800 hover:border-slate-300"
+          className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-sm font-semibold transition-all ${
+            availableGroups.length === 0
+              ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
+              : openMenu === "group"
+              ? "bg-white border-emerald-500 ring-3 ring-emerald-500/15 text-slate-900 cursor-pointer"
+              : "bg-slate-50/70 border-slate-200 text-slate-800 hover:border-slate-300 cursor-pointer"
           }`}
           aria-expanded={openMenu === "group"}
         >
-          <span className="flex items-center gap-2.5">
-            <span className="px-2 py-0.5 rounded-md bg-[#051329] text-white text-xs font-bold">
-              {groupId}
+          {availableGroups.length > 0 && groupId ? (
+            <span className="flex items-center gap-2.5">
+              <span className="px-2 py-0.5 rounded-md bg-[#051329] text-white text-xs font-bold">
+                {groupId}
+              </span>
+              <span className="text-xs font-normal text-slate-500">
+                Click to choose group
+              </span>
             </span>
+          ) : (
             <span className="text-xs font-normal text-slate-500">
-              Click to choose group
+              {emptyGroupsText}
             </span>
-          </span>
+          )}
           <FaChevronDown
             size={11}
             className={`text-slate-400 transition-transform ${

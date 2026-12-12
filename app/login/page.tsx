@@ -5,8 +5,15 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/AuthContext";
 import { db } from "@/lib/firebase";
-import { collection, query, getDocs, orderBy } from "firebase/firestore";
-import { Batch } from "@/lib/types";
+import {
+  collection,
+  query,
+  getDocs,
+  orderBy,
+  where,
+  addDoc,
+} from "firebase/firestore";
+import { Batch, Student } from "@/lib/types";
 import BatchGroupSelector from "@/components/BatchGroupSelector";
 import {
   FaGraduationCap,
@@ -15,12 +22,21 @@ import {
   FaEye,
   FaEyeSlash,
   FaCheckCircle,
+  FaKey,
 } from "react-icons/fa";
+
+function sortGroupIds(ids: string[]): string[] {
+  return [...ids].sort((a, b) => {
+    const numA = parseInt(a.replace(/\D/g, ""), 10) || 0;
+    const numB = parseInt(b.replace(/\D/g, ""), 10) || 0;
+    return numA - numB || a.localeCompare(b);
+  });
+}
 
 export default function StudentLoginPage() {
   const [year, setYear] = useState<number>(new Date().getFullYear());
   const [semester, setSemester] = useState<number>(1);
-  const [groupId, setGroupId] = useState("B1");
+  const [groupId, setGroupId] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -28,13 +44,14 @@ export default function StudentLoginPage() {
 
   const [batches, setBatches] = useState<Batch[]>([]);
   const [fetchingBatches, setFetchingBatches] = useState(true);
-  const [availableGroups, setAvailableGroups] = useState<string[]>([
-    "B1",
-    "B2",
-    "B3",
-    "B4",
-    "B5",
-  ]);
+  const [registeredStudents, setRegisteredStudents] = useState<Student[]>([]);
+  const [availableGroups, setAvailableGroups] = useState<string[]>([]);
+
+  // Forgot Password / Reset Request state
+  const [showResetBox, setShowResetBox] = useState(false);
+  const [resetReason, setResetReason] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState("");
 
   const { login, user, isAdmin, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -65,7 +82,6 @@ export default function StudentLoginPage() {
         if (batchData.length > 0) {
           setYear(batchData[0].year);
           setSemester(batchData[0].batchNumber);
-          updateGroupsForBatch(batchData[0]);
         }
       } catch (err) {
         console.error("Error fetching batches:", err);
@@ -76,25 +92,47 @@ export default function StudentLoginPage() {
     fetchBatches();
   }, []);
 
-  const updateGroupsForBatch = (batch: Batch) => {
-    const count = batch.maxGroups || 6;
-    const groups = Array.from({ length: count }, (_, i) => `B${i + 1}`);
-    setAvailableGroups(groups);
-    setGroupId(groups[0]);
-  };
+  const matchingBatch = batches.find(
+    (b) => b.year === year && b.batchNumber === semester
+  );
 
-  // When year or semester changes, find the matching batch and update groups
+  // Fetch ONLY registered groups for the selected batch
   useEffect(() => {
-    const matchingBatch = batches.find(
-      (b) => b.year === year && b.batchNumber === semester
-    );
-    if (matchingBatch) {
-      updateGroupsForBatch(matchingBatch);
+    async function fetchRegisteredGroups() {
+      if (!matchingBatch) {
+        setRegisteredStudents([]);
+        setAvailableGroups([]);
+        setGroupId("");
+        return;
+      }
+      try {
+        const q = query(
+          collection(db, "students"),
+          where("batchId", "==", matchingBatch.id)
+        );
+        const snap = await getDocs(q);
+        const students = snap.docs.map(
+          (doc) => ({ id: doc.id, ...doc.data() } as Student)
+        );
+        setRegisteredStudents(students);
+        const groupIds = sortGroupIds(students.map((s) => s.groupId));
+        setAvailableGroups(groupIds);
+        setGroupId((prev) =>
+          groupIds.includes(prev) ? prev : groupIds[0] || ""
+        );
+      } catch (err) {
+        console.error("Error fetching registered groups:", err);
+      }
     }
-  }, [year, semester, batches]);
+    fetchRegisteredGroups();
+  }, [matchingBatch]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!groupId) {
+      setError("Please select a registered group.");
+      return;
+    }
     setError("");
     setLoading(true);
 
@@ -109,6 +147,61 @@ export default function StudentLoginPage() {
       setError(message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSubmitResetRequest = async () => {
+    if (!matchingBatch || !groupId) return;
+    setError("");
+    setResetSuccess("");
+    setResetLoading(true);
+
+    try {
+      const student = registeredStudents.find((s) => s.groupId === groupId);
+      if (!student) {
+        throw new Error("Could not find registration details for this group.");
+      }
+
+      // Check for existing pending request
+      const existingQ = query(
+        collection(db, "passwordResetRequests"),
+        where("batchId", "==", matchingBatch.id),
+        where("groupId", "==", groupId),
+        where("status", "==", "pending")
+      );
+      const existingSnap = await getDocs(existingQ);
+      if (!existingSnap.empty) {
+        setResetSuccess(
+          `A reset request for Group ${groupId} is already pending admin review.`
+        );
+        setShowResetBox(false);
+        return;
+      }
+
+      await addDoc(collection(db, "passwordResetRequests"), {
+        batchId: matchingBatch.id,
+        batchName: matchingBatch.name,
+        year,
+        semester,
+        groupId,
+        studentId: student.id,
+        studentName: student.name,
+        reason: resetReason.trim() || undefined,
+        status: "pending",
+        createdAt: Date.now(),
+      });
+
+      setResetReason("");
+      setShowResetBox(false);
+      setResetSuccess(
+        `Reset request sent for Group ${groupId} (${year}–${year + 1}, Sem ${semester}). Once the admin resets your password or reallocates the group, you can sign in or register again.`
+      );
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Failed to submit reset request."
+      );
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -201,7 +294,6 @@ export default function StudentLoginPage() {
           </div>
 
           <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xl shadow-slate-900/5 p-7 sm:p-9">
-            {/* Header matching Faculty Portal */}
             <div className="flex items-center gap-3.5 mb-7">
               <div className="w-12 h-12 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl flex items-center justify-center text-emerald-600 shrink-0">
                 <FaGraduationCap size={22} />
@@ -211,12 +303,17 @@ export default function StudentLoginPage() {
                   Student Portal
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500">
-                  Choose your batch &amp; group to access your workspace
+                  Choose your registered group to access your workspace
                 </p>
               </div>
             </div>
 
-            {error && <div className="alert alert-error mb-6">{error}</div>}
+            {error && <div className="alert alert-error mb-5">{error}</div>}
+            {resetSuccess && (
+              <div className="alert alert-success mb-5 text-xs leading-relaxed">
+                {resetSuccess}
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <BatchGroupSelector
@@ -229,15 +326,32 @@ export default function StudentLoginPage() {
                 groupId={groupId}
                 onGroupChange={setGroupId}
                 availableGroups={availableGroups}
+                emptyGroupsText="No registered groups in this semester yet"
               />
 
               <div>
-                <label
-                  className="label text-xs font-semibold text-slate-700 mb-1.5"
-                  htmlFor="password"
-                >
-                  Password
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    className="label !mb-0 text-xs font-semibold text-slate-700"
+                    htmlFor="password"
+                  >
+                    Password
+                  </label>
+                  {groupId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowResetBox((prev) => !prev);
+                        setError("");
+                      }}
+                      className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline cursor-pointer flex items-center gap-1"
+                    >
+                      <FaKey size={10} />
+                      <span>Forgot Password?</span>
+                    </button>
+                  )}
+                </div>
+
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
                     <FaLock size={14} />
@@ -262,10 +376,52 @@ export default function StudentLoginPage() {
                 </div>
               </div>
 
+              {/* Inline Forgot Password Request Box */}
+              {showResetBox && groupId && (
+                <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-3 animate-fade-in">
+                  <div>
+                    <p className="text-xs font-bold text-amber-900">
+                      Request Password Reset / Group Reallocation
+                    </p>
+                    <p className="text-[11px] text-amber-800 mt-0.5">
+                      For <strong>Group {groupId}</strong> ({year}–{year + 1},
+                      Sem {semester}). The admin can reset your password or
+                      release this group slot so you can register again.
+                    </p>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Optional note (e.g. your name or contact)"
+                    className="input !py-2 !text-xs !bg-white !border-amber-200"
+                    value={resetReason}
+                    onChange={(e) => setResetReason(e.target.value)}
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSubmitResetRequest}
+                      disabled={resetLoading}
+                      className="flex-1 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      {resetLoading ? "Sending..." : "Send Request to Admin"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowResetBox(false)}
+                      className="py-2 px-3 rounded-xl bg-white border border-amber-200 text-amber-900 text-xs font-semibold hover:bg-amber-100/50 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <button
                 type="submit"
                 className="btn btn-primary w-full !py-3 mt-2 !rounded-xl font-bold"
-                disabled={loading || fetchingBatches}
+                disabled={
+                  loading || fetchingBatches || availableGroups.length === 0
+                }
               >
                 {loading ? <div className="spinner" /> : "Access Student Panel"}
               </button>

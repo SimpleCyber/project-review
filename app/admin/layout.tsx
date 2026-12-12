@@ -6,14 +6,31 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { 
   FaChartPie, FaLayerGroup, FaThList, FaSignOutAlt, 
-  FaUserTie, FaBars, FaTimes, FaGraduationCap, FaBullhorn
+  FaUserTie, FaBars, FaTimes, FaGraduationCap, FaBullhorn, FaKey
 } from "react-icons/fa";
+import { db } from "@/lib/firebase";
+import { collection, query, where, onSnapshot } from "firebase/firestore";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, isAdmin, loading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [isSidebarOpen, setSidebarOpen] = useState(false);
+  const [pendingResetCount, setPendingResetCount] = useState(0);
+
+  useEffect(() => {
+    if (!user || !isAdmin) return;
+    const q = query(
+      collection(db, "passwordResetRequests"),
+      where("status", "==", "pending")
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => setPendingResetCount(snap.size),
+      (err) => console.error("Reset request count listener error:", err)
+    );
+    return () => unsub();
+  }, [user, isAdmin]);
 
   useEffect(() => {
     if (pathname === "/admin/login") return;
@@ -46,6 +63,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: "Manage Batches", icon: FaLayerGroup, href: "/admin/batches" },
     { name: "All Submissions", icon: FaThList, href: "/admin/submissions" },
     { name: "Create Notices", icon: FaBullhorn, href: "/admin/notices" },
+    {
+      name: "Password Reset Requests",
+      icon: FaKey,
+      href: "/admin/reset-requests",
+      badge: pendingResetCount,
+    },
   ];
 
   return (
@@ -103,7 +126,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 }`}
               >
                 <item.icon size={16} className={pathname === item.href ? "text-white" : "text-white/50"} />
-                <span>{item.name}</span>
+                <span className="flex-1 truncate">{item.name}</span>
+                {typeof item.badge === "number" && item.badge > 0 && (
+                  <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">
+                    {item.badge}
+                  </span>
+                )}
               </Link>
             ))}
           </nav>

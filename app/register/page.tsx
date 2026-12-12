@@ -27,7 +27,7 @@ import { Batch } from "@/lib/types";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
-  const [groupId, setGroupId] = useState("B1");
+  const [groupId, setGroupId] = useState("");
   const [batchId, setBatchId] = useState("");
   const [year, setYear] = useState<number>(new Date().getFullYear());
   const [semester, setSemester] = useState<number>(1);
@@ -35,13 +35,7 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [batches, setBatches] = useState<Batch[]>([]);
-  const [availableGroups, setAvailableGroups] = useState<string[]>([
-    "B1",
-    "B2",
-    "B3",
-    "B4",
-    "B5",
-  ]);
+  const [availableGroups, setAvailableGroups] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [fetchingBatches, setFetchingBatches] = useState(true);
@@ -66,7 +60,6 @@ export default function RegisterPage() {
           setBatchId(batchData[0].id);
           setYear(batchData[0].year);
           setSemester(batchData[0].batchNumber);
-          updateGroupsForBatch(batchData[0]);
         }
       } catch (err) {
         console.error("Error fetching batches:", err);
@@ -77,22 +70,43 @@ export default function RegisterPage() {
     fetchBatches();
   }, []);
 
-  const updateGroupsForBatch = (batch: Batch) => {
-    const count = batch.maxGroups || 6;
-    const groups = Array.from({ length: count }, (_, i) => `B${i + 1}`);
-    setAvailableGroups(groups);
-    setGroupId(groups[0]);
-  };
-
-  // When year or semester changes, find the matching batch and update groups
+  // When year or semester changes, find the matching batch and show ONLY unregistered groups
   useEffect(() => {
     const matchingBatch = batches.find(
       (b) => b.year === year && b.batchNumber === semester
     );
-    if (matchingBatch) {
-      setBatchId(matchingBatch.id);
-      updateGroupsForBatch(matchingBatch);
+    if (!matchingBatch) {
+      setBatchId("");
+      setAvailableGroups([]);
+      setGroupId("");
+      return;
     }
+
+    setBatchId(matchingBatch.id);
+
+    async function fetchUnregisteredGroups(batch: Batch) {
+      try {
+        const count = batch.maxGroups || 6;
+        const allGroups = Array.from({ length: count }, (_, i) => `B${i + 1}`);
+        const q = query(
+          collection(db, "students"),
+          where("batchId", "==", batch.id)
+        );
+        const snap = await getDocs(q);
+        const taken = new Set(
+          snap.docs.map((d) => String(d.data().groupId || ""))
+        );
+        const unregistered = allGroups.filter((g) => !taken.has(g));
+        setAvailableGroups(unregistered);
+        setGroupId((prev) =>
+          unregistered.includes(prev) ? prev : unregistered[0] || ""
+        );
+      } catch (err) {
+        console.error("Error fetching unregistered groups:", err);
+      }
+    }
+
+    fetchUnregisteredGroups(matchingBatch);
   }, [year, semester, batches]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -113,10 +127,14 @@ export default function RegisterPage() {
       );
     }
 
+    if (!groupId) {
+      return setError("No unregistered group is available to register.");
+    }
+
     setLoading(true);
 
     try {
-      // Check if group is already registered in this batch
+      // Double-check group is still unregistered in this batch
       const checkQuery = query(
         collection(db, "students"),
         where("batchId", "==", batchId),
@@ -239,7 +257,7 @@ export default function RegisterPage() {
                   Register your group
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500">
-                  Set up your group workspace for project submissions
+                  Only unregistered group numbers are shown below
                 </p>
               </div>
             </div>
@@ -280,6 +298,7 @@ export default function RegisterPage() {
                 groupId={groupId}
                 onGroupChange={setGroupId}
                 availableGroups={availableGroups}
+                emptyGroupsText="All groups in this semester are already registered"
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -347,7 +366,9 @@ export default function RegisterPage() {
               <button
                 type="submit"
                 className="btn btn-primary w-full !py-3 mt-2 !rounded-xl font-bold"
-                disabled={loading || fetchingBatches}
+                disabled={
+                  loading || fetchingBatches || availableGroups.length === 0
+                }
               >
                 {loading ? (
                   <div className="spinner mx-auto" />

@@ -78,5 +78,21 @@ export interface NoticeReadReceipt {
   readAt: number;
 }
 
+export interface PasswordResetRequest {
+  id: string;
+  batchId: string;
+  batchName: string;
+  year: number;
+  semester: number;
+  groupId: string;
+  studentId: string;
+  studentName: string;
+  reason?: string;
+  status: "pending" | "resolved" | "dismissed";
+  resolvedAction?: "password_reset" | "reallocated";
+  createdAt: number;
+  resolvedAt?: number;
+}
+
 export const GROUP_IDS = ["B1", "B2", "B3", "B4", "B5"] as const;
 export type GroupId = typeof GROUP_IDS[number];
