@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FaTimes, FaGithub, FaLink, FaYoutube, FaFilePdf, FaImage, FaUserFriends, FaUserGraduate, FaIdCard, FaEnvelope, FaExpand, FaFilePowerpoint, FaFileAlt, FaFileContract, FaTag, FaCheckCircle, FaClock, FaSearch, FaCopyright, FaFileImage, FaBook } from "react-icons/fa";
+import { FaTimes, FaGithub, FaLink, FaYoutube, FaFilePdf, FaImage, FaUserFriends, FaUserGraduate, FaIdCard, FaEnvelope, FaExpand, FaFilePowerpoint, FaFileAlt, FaFileContract, FaTag, FaCheckCircle, FaClock, FaSearch, FaCopyright, FaFileImage, FaBook, FaBan, FaPhone } from "react-icons/fa";
 import Link from "next/link";
 import { Submission, Student, Batch, ReviewStatus } from "@/lib/types";
 import { useAuth } from "@/lib/AuthContext";
@@ -140,18 +140,52 @@ export default function SubmissionSidebar({ isOpen, onClose, submission, student
 
             {/* Links */}
             <div className="grid grid-cols-2 gap-4">
-              <a href={submission.githubUrl} target="_blank" className="flex items-center gap-4 p-4 rounded-2xl bg-white border hover:shadow-md">
-                <div className="w-12 h-12 rounded-xl bg-gray-50 flex items-center justify-center text-gray-600"><FaGithub size={22} /></div>
-                <div><p className="text-[10px] font-bold text-gray-400 uppercase">Repo</p><p className="font-bold text-sm">View GitHub</p></div>
-              </a>
-              {submission.websiteUrl && (
-                <a href={submission.websiteUrl} target="_blank" className="flex items-center gap-4 p-4 rounded-2xl bg-white border hover:shadow-md">
+              {submission.githubUrl?.trim() ? (
+                <a
+                  href={
+                    /^https?:\/\//i.test(submission.githubUrl.trim())
+                      ? submission.githubUrl.trim()
+                      : `https://${submission.githubUrl.trim()}`
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-4 p-4 rounded-2xl bg-white border hover:shadow-md"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-gray-50 flex items-center justify-center text-gray-600"><FaGithub size={22} /></div>
+                  <div><p className="text-[10px] font-bold text-gray-400 uppercase">Repo</p><p className="font-bold text-sm">View GitHub</p></div>
+                </a>
+              ) : (
+                <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-slate-400">
+                  <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-400 shrink-0"><FaBan size={18} /></div>
+                  <div><p className="text-[10px] font-bold text-slate-400 uppercase">Repo</p><p className="font-semibold text-xs text-slate-500">GitHub link is not available.</p></div>
+                </div>
+              )}
+              {submission.websiteUrl?.trim() && (
+                <a
+                  href={
+                    /^https?:\/\//i.test(submission.websiteUrl.trim())
+                      ? submission.websiteUrl.trim()
+                      : `https://${submission.websiteUrl.trim()}`
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-4 p-4 rounded-2xl bg-white border hover:shadow-md"
+                >
                   <div className="w-12 h-12 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-500"><FaLink size={22} /></div>
                   <div><p className="text-[10px] font-bold text-gray-400 uppercase">Demo</p><p className="font-bold text-sm">Visit Website</p></div>
                 </a>
               )}
-              {submission.youtubeUrl && (
-                <a href={submission.youtubeUrl} target="_blank" className="col-span-2 flex items-center gap-4 p-4 rounded-2xl bg-white border hover:shadow-md">
+              {submission.youtubeUrl?.trim() && (
+                <a
+                  href={
+                    /^https?:\/\//i.test(submission.youtubeUrl.trim())
+                      ? submission.youtubeUrl.trim()
+                      : `https://${submission.youtubeUrl.trim()}`
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="col-span-2 flex items-center gap-4 p-4 rounded-2xl bg-white border hover:shadow-md"
+                >
                   <div className="w-12 h-12 rounded-xl bg-rose-50 flex items-center justify-center text-rose-500"><FaYoutube size={22} /></div>
                   <div><p className="text-[10px] font-bold text-gray-400 uppercase">Video</p><p className="font-bold text-sm truncate">{submission.youtubeUrl}</p></div>
                 </a>
@@ -202,6 +236,62 @@ export default function SubmissionSidebar({ isOpen, onClose, submission, student
                 </div>
               </div>
             )}
+
+            {/* Group Members */}
+            <div className="bg-white rounded-2xl border p-6">
+              <h3 className="text-lg font-extrabold mb-4 flex items-center gap-2">
+                <FaUserFriends className="text-emerald-500" /> Group Members
+              </h3>
+              {submission.members && submission.members.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {submission.members.map((member, i) => (
+                    <div
+                      key={i}
+                      className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-start gap-3"
+                    >
+                      <div className="w-11 h-11 rounded-full bg-white overflow-hidden shrink-0 border border-slate-200 flex items-center justify-center text-slate-400">
+                        {member.profilePictureUrl ? (
+                          <img
+                            src={member.profilePictureUrl}
+                            alt={member.fullName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <FaIdCard size={18} />
+                        )}
+                      </div>
+                      <div className="space-y-1 min-w-0">
+                        <p className="font-bold text-sm text-slate-900 truncate">
+                          {member.fullName}
+                        </p>
+                        {member.registrationNumber && (
+                          <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                            <FaIdCard size={10} className="shrink-0" />
+                            <span className="truncate">{member.registrationNumber}</span>
+                          </p>
+                        )}
+                        {member.collegeEmail && (
+                          <p className="text-xs text-slate-500 flex items-center gap-1.5 truncate">
+                            <FaEnvelope size={10} className="shrink-0" />
+                            <span className="truncate">{member.collegeEmail}</span>
+                          </p>
+                        )}
+                        {member.phoneNumber && (
+                          <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                            <FaPhone size={10} className="shrink-0" />
+                            <span>{member.phoneNumber}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-400 italic">
+                  No group member details added yet.
+                </p>
+              )}
+            </div>
           </div>
       </div>
       {expandedImage && (

@@ -7,7 +7,7 @@ import { Submission, Batch, Student, ReviewStatus } from "@/lib/types";
 import { useParams, useRouter } from "next/navigation";
 import { 
   FaArrowLeft, FaGithub, FaLink, FaFilePdf, FaYoutube, 
-  FaImage, FaUserFriends, FaEnvelope, FaIdCard, FaCheckCircle, FaClock, FaSearch, FaFilePowerpoint, FaFileAlt, FaFileContract, FaTag, FaTimes, FaCopyright, FaFileImage, FaBook
+  FaImage, FaUserFriends, FaEnvelope, FaIdCard, FaCheckCircle, FaClock, FaSearch, FaFilePowerpoint, FaFileAlt, FaFileContract, FaTag, FaTimes, FaCopyright, FaFileImage, FaBook, FaBan
 } from "react-icons/fa";
 
 const STATUS_CONFIG: Record<ReviewStatus, { label: string; icon: React.ReactNode; color: string; bg: string; border: string }> = {
@@ -148,18 +148,52 @@ export default function SubmissionDetail() {
           
           {/* Main Links */}
           <div className="glass-card p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <a href={submission.githubUrl} target="_blank" className="flex items-center gap-4 p-4 rounded-xl bg-bg-primary border hover:border-accent transition-all">
-              <div className="w-12 h-12 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-400"><FaGithub size={24} /></div>
-              <div><p className="text-xs text-text-muted font-bold uppercase">Repository</p><p className="font-semibold text-sm">View GitHub</p></div>
-            </a>
-            {submission.websiteUrl && (
-              <a href={submission.websiteUrl} target="_blank" className="flex items-center gap-4 p-4 rounded-xl bg-bg-primary border hover:border-emerald-500 transition-all">
+            {submission.githubUrl?.trim() ? (
+              <a
+                href={
+                  /^https?:\/\//i.test(submission.githubUrl.trim())
+                    ? submission.githubUrl.trim()
+                    : `https://${submission.githubUrl.trim()}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-4 p-4 rounded-xl bg-bg-primary border hover:border-accent transition-all"
+              >
+                <div className="w-12 h-12 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-400"><FaGithub size={24} /></div>
+                <div><p className="text-xs text-text-muted font-bold uppercase">Repository</p><p className="font-semibold text-sm">View GitHub</p></div>
+              </a>
+            ) : (
+              <div className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-slate-400">
+                <div className="w-12 h-12 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-400 shrink-0"><FaBan size={20} /></div>
+                <div><p className="text-xs text-slate-400 font-bold uppercase">Repository</p><p className="font-semibold text-xs text-slate-500">GitHub link is not available.</p></div>
+              </div>
+            )}
+            {submission.websiteUrl?.trim() && (
+              <a
+                href={
+                  /^https?:\/\//i.test(submission.websiteUrl.trim())
+                    ? submission.websiteUrl.trim()
+                    : `https://${submission.websiteUrl.trim()}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-4 p-4 rounded-xl bg-bg-primary border hover:border-emerald-500 transition-all"
+              >
                 <div className="w-12 h-12 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400"><FaLink size={24} /></div>
                 <div><p className="text-xs text-text-muted font-bold uppercase">Live Demo</p><p className="font-semibold text-sm">Visit Website</p></div>
               </a>
             )}
-            {submission.youtubeUrl && (
-              <a href={submission.youtubeUrl} target="_blank" className="col-span-1 sm:col-span-2 flex items-center gap-4 p-4 rounded-xl bg-bg-primary border hover:border-rose-500 transition-all">
+            {submission.youtubeUrl?.trim() && (
+              <a
+                href={
+                  /^https?:\/\//i.test(submission.youtubeUrl.trim())
+                    ? submission.youtubeUrl.trim()
+                    : `https://${submission.youtubeUrl.trim()}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="col-span-1 sm:col-span-2 flex items-center gap-4 p-4 rounded-xl bg-bg-primary border hover:border-rose-500 transition-all"
+              >
                 <div className="w-12 h-12 rounded-lg bg-rose-500/10 flex items-center justify-center text-rose-500"><FaYoutube size={24} /></div>
                 <div className="min-w-0"><p className="text-xs text-text-muted font-bold uppercase">Video Link</p><p className="font-semibold text-sm truncate">{submission.youtubeUrl}</p></div>
               </a>

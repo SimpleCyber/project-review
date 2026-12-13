@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { db } from "@/lib/firebase";
-import { useAuth } from "@/lib/AuthContext";
 import {
   collection,
   query,
@@ -25,29 +24,18 @@ import {
   FaEdit,
   FaTimes,
   FaSave,
-  FaUsers,
-  FaKey,
-  FaUserSlash,
+  FaFilter,
 } from "react-icons/fa";
 import ConfirmationModal from "@/components/ConfirmationModal";
 
 const AVAILABLE_YEARS = [2025, 2026, 2027, 2028, 2029, 2030];
 
-function sortStudentsByGroup(list: Student[]): Student[] {
-  return [...list].sort((a, b) => {
-    const numA = parseInt(a.groupId.replace(/\D/g, ""), 10) || 0;
-    const numB = parseInt(b.groupId.replace(/\D/g, ""), 10) || 0;
-    return numA - numB || a.groupId.localeCompare(b.groupId);
-  });
-}
-
 export default function BatchesPage() {
-  const { user } = useAuth();
   const [batches, setBatches] = useState<Batch[]>([]);
-  const [studentsByBatch, setStudentsByBatch] = useState<
-    Record<string, Student[]>
+  const [registeredCounts, setRegisteredCounts] = useState<
+    Record<string, number>
   >({});
-  const [selectedBatchId, setSelectedBatchId] = useState<string>("");
+  const [filterBatch, setFilterBatch] = useState("all");
   const [loading, setLoading] = useState(true);
 
   const [year, setYear] = useState<number>(new Date().getFullYear());
@@ -62,29 +50,10 @@ export default function BatchesPage() {
   const [updating, setUpdating] = useState(false);
 
   const [error, setError] = useState("");
-  const [successMsg, setSuccessMsg] = useState("");
 
   // Batch Deletion State
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [batchToDelete, setBatchToDelete] = useState<Batch | null>(null);
-
-  // Student Password Reset Modal State
-  const [resetTarget, setResetTarget] = useState<{
-    studentId: string;
-    groupId: string;
-    studentName: string;
-  } | null>(null);
-  const [newPassword, setNewPassword] = useState("");
-  const [resettingPassword, setResettingPassword] = useState(false);
-
-  // Student Group Delete / Reallocate Confirmation State
-  const [groupToDelete, setGroupToDelete] = useState<{
-    studentId: string;
-    batchId: string;
-    groupId: string;
-    studentName: string;
-  } | null>(null);
-  const [deletingGroup, setDeletingGroup] = useState(false);
 
   const fetchAllData = async () => {
     setLoading(true);
@@ -104,22 +73,15 @@ export default function BatchesPage() {
         (d) => ({ id: d.id, ...d.data() } as Batch)
       );
       setBatches(batchData);
-      if (batchData.length > 0) {
-        setSelectedBatchId((prev) =>
-          batchData.some((b) => b.id === prev) ? prev : batchData[0].id
-        );
-      }
 
-      const grouped: Record<string, Student[]> = {};
+      const counts: Record<string, number> = {};
       studentSnap.docs.forEach((d) => {
-        const s = { id: d.id, ...d.data() } as Student;
-        if (!grouped[s.batchId]) grouped[s.batchId] = [];
-        grouped[s.batchId].push(s);
+        const s = d.data() as Student;
+        if (s.batchId) {
+          counts[s.batchId] = (counts[s.batchId] || 0) + 1;
+        }
       });
-      Object.keys(grouped).forEach((bId) => {
-        grouped[bId] = sortStudentsByGroup(grouped[bId]);
-      });
-      setStudentsByBatch(grouped);
+      setRegisteredCounts(counts);
     } catch (err) {
       console.error("Error fetching batches/students:", err);
     } finally {
@@ -134,7 +96,6 @@ export default function BatchesPage() {
   const handleCreateBatch = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    setSuccessMsg("");
     setCreating(true);
 
     try {
@@ -224,6 +185,9 @@ export default function BatchesPage() {
     try {
       await deleteDoc(doc(db, "batches", batchToDelete.id));
       setBatches(batches.filter((b) => b.id !== batchToDelete.id));
+      if (filterBatch === batchToDelete.id) {
+        setFilterBatch("all");
+      }
       setIsDeleteModalOpen(false);
       setBatchToDelete(null);
     } catch (err) {
@@ -232,101 +196,42 @@ export default function BatchesPage() {
     }
   };
 
-  const handleConfirmResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resetTarget || !user) return;
-    setError("");
-    setSuccessMsg("");
-    setResettingPassword(true);
-
-    try {
-      const token = await user.getIdToken();
-      const res = await fetch("/api/admin/students/reset-password", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          studentId: resetTarget.studentId,
-          newPassword,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to reset password.");
-      }
-
-      setSuccessMsg(
-        `Password updated for Group ${resetTarget.groupId} (${resetTarget.studentName}). Share the new password with the group.`
-      );
-      setResetTarget(null);
-      setNewPassword("");
-      await fetchAllData();
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Failed to reset password."
-      );
-    } finally {
-      setResettingPassword(false);
-    }
-  };
-
-  const handleConfirmDeleteGroup = async () => {
-    if (!groupToDelete || !user) return;
-    setError("");
-    setSuccessMsg("");
-    setDeletingGroup(true);
-
-    try {
-      const token = await user.getIdToken();
-      const res = await fetch("/api/admin/students/delete-group", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          studentId: groupToDelete.studentId,
-          batchId: groupToDelete.batchId,
-          groupId: groupToDelete.groupId,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to reallocate group.");
-      }
-
-      setSuccessMsg(
-        `Group ${groupToDelete.groupId} has been deleted and reallocated to unregistered. Students can now register it again.`
-      );
-      setGroupToDelete(null);
-      await fetchAllData();
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Failed to delete group."
-      );
-    } finally {
-      setDeletingGroup(false);
-    }
-  };
-
-  const activeManagingBatch = batches.find((b) => b.id === selectedBatchId);
-  const activeStudents = selectedBatchId
-    ? studentsByBatch[selectedBatchId] || []
-    : [];
+  const displayedBatches =
+    filterBatch === "all"
+      ? batches
+      : batches.filter((b) => b.id === filterBatch);
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold mb-2">Manage Semesters</h1>
-        <p className="text-secondary">
-          Create and control project submission windows for different semesters.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold mb-2">Manage Semesters</h1>
+          <p className="text-secondary">
+            Create and control project submission windows for different
+            semesters.
+          </p>
+        </div>
+
+        {/* Batch Filter Dropdown */}
+        <div className="flex items-center gap-2 bg-white px-3.5 py-2 rounded-xl border border-slate-200 shadow-xs self-start sm:self-auto">
+          <FaFilter className="text-slate-400" size={13} />
+          <select
+            className="text-sm font-semibold text-slate-700 bg-transparent outline-none cursor-pointer pr-2"
+            value={filterBatch}
+            onChange={(e) => setFilterBatch(e.target.value)}
+            aria-label="Filter batches"
+          >
+            <option value="all">All Batches ({batches.length})</option>
+            {batches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
-      {successMsg && <div className="alert alert-success">{successMsg}</div>}
 
       {/* Create Batch Form */}
       <div className="glass-card p-6">
@@ -398,14 +303,13 @@ export default function BatchesPage() {
           Array(3)
             .fill(0)
             .map((_, i) => <div key={i} className="stat-card h-40 skeleton" />)
-        ) : batches.length === 0 ? (
+        ) : displayedBatches.length === 0 ? (
           <div className="md:col-span-3 glass-card p-12 text-center text-text-muted italic">
-            No semesters created yet. Create one above to allow student
-            registrations.
+            No semesters found. Create one above or switch the batch filter.
           </div>
         ) : (
-          batches.map((batch) => {
-            const registeredList = studentsByBatch[batch.id] || [];
+          displayedBatches.map((batch) => {
+            const registeredCount = registeredCounts[batch.id] || 0;
             return (
               <div
                 key={batch.id}
@@ -547,7 +451,7 @@ export default function BatchesPage() {
                             Configuration
                           </p>
                           <p className="text-sm font-bold text-gray-800">
-                            {registeredList.length} / {batch.maxGroups || 6}{" "}
+                            {registeredCount} / {batch.maxGroups || 6}{" "}
                             Registered
                           </p>
                         </div>
@@ -600,168 +504,6 @@ export default function BatchesPage() {
         </p>
       </div>
 
-      {/* Manage Groups & Passwords Section (Below Batches) */}
-      {batches.length > 0 && (
-        <div className="glass-card p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <FaUsers className="text-emerald-600" />
-                <span>Manage Groups &amp; Passwords</span>
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Manually reset a student group&apos;s password or reallocate a
-                registered group back to unregistered.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {batches.map((b) => {
-                const active = b.id === selectedBatchId;
-                const count = (studentsByBatch[b.id] || []).length;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setSelectedBatchId(b.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      active
-                        ? "bg-[#051329] text-white border-[#051329]"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300"
-                    }`}
-                  >
-                    {b.name} ({count})
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {activeManagingBatch && (
-            <div className="space-y-3">
-              {activeStudents.length === 0 ? (
-                <p className="text-sm text-slate-500 text-center py-6 italic bg-slate-50 rounded-2xl border border-slate-100">
-                  No groups have registered in {activeManagingBatch.name} yet.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {activeStudents.map((student) => (
-                    <div
-                      key={student.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200/80"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="px-2.5 py-1 rounded-lg bg-[#051329] text-white text-xs font-bold shrink-0">
-                          {student.groupId}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="font-bold text-sm text-slate-900 truncate">
-                            {student.name}
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            Registered{" "}
-                            {new Date(student.createdAt).toLocaleDateString()}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResetTarget({
-                              studentId: student.id,
-                              groupId: student.groupId,
-                              studentName: student.name,
-                            });
-                            setNewPassword("");
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 text-emerald-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <FaKey size={11} /> Reset
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setGroupToDelete({
-                              studentId: student.id,
-                              batchId: activeManagingBatch.id,
-                              groupId: student.groupId,
-                              studentName: student.name,
-                            })
-                          }
-                          className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white text-rose-600 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                        >
-                          <FaUserSlash size={11} /> Reallocate
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Reset Password Modal */}
-      {resetTarget && (
-        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleConfirmResetPassword}
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md p-6 space-y-4 animate-fade-in"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                <FaKey className="text-emerald-600" /> Reset Password
-              </h3>
-              <button
-                type="button"
-                onClick={() => setResetTarget(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <FaTimes size={16} />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600">
-              Set a new password for <strong>Group {resetTarget.groupId}</strong>{" "}
-              ({resetTarget.studentName}). Share this password with the group.
-            </p>
-            <div>
-              <label className="label text-xs font-semibold text-slate-700">
-                New Password (min 6 characters)
-              </label>
-              <input
-                type="text"
-                className="input !py-2.5"
-                placeholder="Enter new password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                minLength={6}
-                required
-                autoFocus
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setResetTarget(null)}
-                className="btn btn-secondary btn-sm"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={resettingPassword}
-                className="btn btn-primary btn-sm"
-              >
-                {resettingPassword ? "Saving..." : "Update Password"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
       {/* Delete Batch Modal */}
       <ConfirmationModal
         isOpen={isDeleteModalOpen}
@@ -772,15 +514,6 @@ export default function BatchesPage() {
           setIsDeleteModalOpen(false);
           setBatchToDelete(null);
         }}
-      />
-
-      {/* Delete / Reallocate Group Modal */}
-      <ConfirmationModal
-        isOpen={Boolean(groupToDelete)}
-        title={`Reallocate Group ${groupToDelete?.groupId}?`}
-        message={`This will delete the login account for "${groupToDelete?.studentName}" (Group ${groupToDelete?.groupId}) and make Group ${groupToDelete?.groupId} available as unregistered on the Register page.${deletingGroup ? " Processing..." : ""}`}
-        onConfirm={handleConfirmDeleteGroup}
-        onCancel={() => setGroupToDelete(null)}
       />
     </div>
   );

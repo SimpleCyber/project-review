@@ -84,7 +84,10 @@ export default function ResetRequestsPage() {
           requestId: resetTarget.id,
         }),
       });
-      const data = await res.json();
+      const contentType = res.headers.get("content-type") || "";
+      const data = contentType.includes("application/json")
+        ? await res.json()
+        : { error: `Server error (${res.status}). Check Vercel environment variables (FIREBASE_SERVICE_ACCOUNT_KEY / FIREBASE_CLIENT_EMAIL).` };
       if (!res.ok) {
         throw new Error(data.error || "Failed to reset password.");
       }
@@ -125,7 +128,10 @@ export default function ResetRequestsPage() {
           requestId: reallocateTarget.id,
         }),
       });
-      const data = await res.json();
+      const contentType = res.headers.get("content-type") || "";
+      const data = contentType.includes("application/json")
+        ? await res.json()
+        : { error: `Server error (${res.status}). Check Vercel environment variables (FIREBASE_SERVICE_ACCOUNT_KEY / FIREBASE_CLIENT_EMAIL).` };
       if (!res.ok) {
         throw new Error(data.error || "Failed to reallocate group.");
       }
