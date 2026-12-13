@@ -188,7 +188,7 @@ export default function StudentLoginPage() {
       );
       const existingSnap = await getDocs(existingQ);
       if (!existingSnap.empty) {
-        setResetSuccess(
+        setError(
           `A reset request for Group ${groupId} is already pending admin review.`
         );
         setShowResetBox(false);
