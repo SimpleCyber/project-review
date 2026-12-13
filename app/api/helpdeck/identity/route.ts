@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminAuth } from "@/lib/firebaseAdmin";
+import { verifyFirebaseIdToken } from "@/lib/firebaseAdmin";
 
 export async function POST(req: NextRequest) {
   try {
@@ -22,11 +22,10 @@ export async function POST(req: NextRequest) {
     const authHeader = req.headers.get("authorization");
     if (authHeader?.startsWith("Bearer ")) {
       try {
-        const token = authHeader.slice("Bearer ".length).trim();
-        const decoded = await getAdminAuth().verifyIdToken(token);
+        const decoded = await verifyFirebaseIdToken(authHeader);
         identifier = decoded.uid || decoded.email || identifier;
       } catch {
-        // If Firebase Admin is not configured yet, fall back to body identifier
+        // Fall back to body identifier if token lookup fails
       }
     }
 
