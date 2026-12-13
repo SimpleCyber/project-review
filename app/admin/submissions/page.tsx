@@ -31,6 +31,12 @@ function getGroupNumber(groupId: string): number {
   return match ? parseInt(match[0], 10) : Number.MAX_SAFE_INTEGER;
 }
 
+const STATUS_SORT_ORDER: Record<string, number> = {
+  pending_review: 0,
+  under_review: 1,
+  review_done: 2,
+};
+
 export default function SubmissionsOverview() {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -39,7 +45,7 @@ export default function SubmissionsOverview() {
   const [filterBatch, setFilterBatch] = useState("all");
   const [batchMenuOpen, setBatchMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [sortBy, setSortBy] = useState<"group" | "recent">("group");
+  const [sortBy, setSortBy] = useState<"group" | "recent" | "status">("group");
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectedSubmission, setSelectedSubmission] =
@@ -119,6 +125,13 @@ export default function SubmissionsOverview() {
     .sort((a, b) => {
       if (sortBy === "recent") {
         return (b.updatedAt || 0) - (a.updatedAt || 0);
+      }
+      if (sortBy === "status") {
+        const orderA =
+          STATUS_SORT_ORDER[a.reviewStatus || "pending_review"] ?? 0;
+        const orderB =
+          STATUS_SORT_ORDER[b.reviewStatus || "pending_review"] ?? 0;
+        if (orderA !== orderB) return orderA - orderB;
       }
       const numDiff = getGroupNumber(a.groupId) - getGroupNumber(b.groupId);
       if (numDiff !== 0) return numDiff;
@@ -280,7 +293,33 @@ export default function SubmissionsOverview() {
               </th>
               <th>Semester</th>
               <th>Resubmission</th>
-              <th>Status</th>
+              <th>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSortBy((prev) =>
+                      prev === "status" ? "group" : "status"
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider text-xs text-slate-600 hover:text-emerald-600 transition-colors cursor-pointer"
+                  title={
+                    sortBy === "status"
+                      ? "Sorted by Pending first. Click to return to normal group order."
+                      : "Click to sort by Pending status first."
+                  }
+                >
+                  <span>Status</span>
+                  <span
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] normal-case tracking-normal ${
+                      sortBy === "status"
+                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                        : "bg-slate-100 text-slate-600 border-slate-200"
+                    }`}
+                  >
+                    {sortBy === "status" ? "Pending ↑" : "Normal"}
+                  </span>
+                </button>
+              </th>
               <th>Links</th>
               <th>Last Updated</th>
               <th>Actions</th>

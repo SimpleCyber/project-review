@@ -9,7 +9,7 @@ import {
   FaUserTie, FaBars, FaTimes, FaGraduationCap, FaBullhorn, FaKey
 } from "react-icons/fa";
 import { db } from "@/lib/firebase";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
+import { collection, query, where, onSnapshot, orderBy, limit } from "firebase/firestore";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { user, isAdmin, loading, logout } = useAuth();
@@ -17,6 +17,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const [isSidebarOpen, setSidebarOpen] = useState(false);
   const [pendingResetCount, setPendingResetCount] = useState(0);
+  const [latestBatchId, setLatestBatchId] = useState<string | null>(null);
+  const [pendingSubmissionCount, setPendingSubmissionCount] = useState(0);
 
   useEffect(() => {
     if (!user || !isAdmin) return;
@@ -31,6 +33,48 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
     return () => unsub();
   }, [user, isAdmin]);
+
+  useEffect(() => {
+    if (!user || !isAdmin) return;
+    const q = query(
+      collection(db, "batches"),
+      orderBy("createdAt", "desc"),
+      limit(1)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        if (!snap.empty) {
+          setLatestBatchId(snap.docs[0].id);
+        } else {
+          setLatestBatchId(null);
+          setPendingSubmissionCount(0);
+        }
+      },
+      (err) => console.error("Latest batch listener error:", err)
+    );
+    return () => unsub();
+  }, [user, isAdmin]);
+
+  useEffect(() => {
+    if (!user || !isAdmin || !latestBatchId) return;
+    const q = query(
+      collection(db, "submissions"),
+      where("batchId", "==", latestBatchId)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const count = snap.docs.filter((d) => {
+          const status = d.data().reviewStatus;
+          return !status || status === "pending_review";
+        }).length;
+        setPendingSubmissionCount(count);
+      },
+      (err) => console.error("Pending submission count listener error:", err)
+    );
+    return () => unsub();
+  }, [user, isAdmin, latestBatchId]);
 
   useEffect(() => {
     if (pathname === "/admin/login") return;
@@ -58,16 +102,31 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
+  const effectivePendingSubmissionCount = latestBatchId
+    ? pendingSubmissionCount
+    : 0;
+
   const menuItems = [
     { name: "Overview", icon: FaChartPie, href: "/admin" },
     { name: "Manage Batches", icon: FaLayerGroup, href: "/admin/batches" },
-    { name: "All Submissions", icon: FaThList, href: "/admin/submissions" },
+    {
+      name: "All Submissions",
+      icon: FaThList,
+      href: "/admin/submissions",
+      badge: effectivePendingSubmissionCount,
+      tooltip: `${effectivePendingSubmissionCount} new pending submission${
+        effectivePendingSubmissionCount === 1 ? "" : "s"
+      }`,
+    },
     { name: "Create Notices", icon: FaBullhorn, href: "/admin/notices" },
     {
       name: "Password Reset Requests",
       icon: FaKey,
       href: "/admin/reset-requests",
       badge: pendingResetCount,
+      tooltip: `${pendingResetCount} password reset request${
+        pendingResetCount === 1 ? "" : "s"
+      }`,
     },
   ];
 
@@ -89,7 +148,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {/* Sidebar */}
       <aside className={`
         fixed inset-y-0 left-0 z-40 w-64 bg-sidebar text-white shadow-xl transition-transform duration-300 flex flex-col pt-16 lg:pt-0
-        lg:sticky lg:top-0 lg:h-screen lg:overflow-hidden lg:translate-x-0
+        lg:sticky lg:top-0 lg:h-screen lg:overflow-visible lg:translate-x-0
         ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}
       `}>
         {/* Brand / Logo (Hidden on mobile top nav but visible on desktop) */}
@@ -100,7 +159,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <span className="font-bold text-lg tracking-tight">ProjectReview</span>
         </div>
 
-        <div className="p-4 h-full flex flex-col overflow-y-auto">
+        <div className="p-4 h-full flex flex-col overflow-y-auto lg:overflow-visible">
           <div className="mb-8 mt-4">
             <div className="flex items-center gap-3 px-2">
               <div className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center text-amber-400 shrink-0 border border-white/5 shadow-sm overflow-hidden">
@@ -119,7 +178,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 key={item.href}
                 href={item.href}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${
+                className={`relative group flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${
                   pathname === item.href 
                     ? "bg-emerald text-white shadow-lg shadow-emerald/20" 
                     : "text-white/70 hover:bg-white/10 hover:text-white"
@@ -128,9 +187,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <item.icon size={16} className={pathname === item.href ? "text-white" : "text-white/50"} />
                 <span className="flex-1 truncate">{item.name}</span>
                 {typeof item.badge === "number" && item.badge > 0 && (
-                  <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">
-                    {item.badge}
-                  </span>
+                  <>
+                    <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center shadow-sm">
+                      {item.badge}
+                    </span>
+                    {item.tooltip && (
+                      <span className="hidden lg:group-hover:flex items-center pointer-events-none absolute left-full ml-3 top-1/2 -translate-y-1/2 z-50 whitespace-nowrap px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold shadow-xl border border-white/10">
+                        {item.tooltip}
+                      </span>
+                    )}
+                  </>
                 )}
               </Link>
             ))}
