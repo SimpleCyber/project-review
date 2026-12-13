@@ -31,11 +31,21 @@ function getGroupNumber(groupId: string): number {
   return match ? parseInt(match[0], 10) : Number.MAX_SAFE_INTEGER;
 }
 
-const STATUS_SORT_ORDER: Record<string, number> = {
-  pending_review: 0,
-  under_review: 1,
-  review_done: 2,
+const STATUS_SORT_ORDERS: Record<
+  "status_pending" | "status_reviewing" | "status_accepted",
+  Record<string, number>
+> = {
+  status_pending: { pending_review: 0, under_review: 1, review_done: 2 },
+  status_reviewing: { under_review: 0, pending_review: 1, review_done: 2 },
+  status_accepted: { review_done: 0, under_review: 1, pending_review: 2 },
 };
+
+type SortMode =
+  | "group"
+  | "recent"
+  | "status_pending"
+  | "status_reviewing"
+  | "status_accepted";
 
 export default function SubmissionsOverview() {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -45,7 +55,7 @@ export default function SubmissionsOverview() {
   const [filterBatch, setFilterBatch] = useState("all");
   const [batchMenuOpen, setBatchMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [sortBy, setSortBy] = useState<"group" | "recent" | "status">("group");
+  const [sortBy, setSortBy] = useState<SortMode>("group");
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectedSubmission, setSelectedSubmission] =
@@ -126,11 +136,14 @@ export default function SubmissionsOverview() {
       if (sortBy === "recent") {
         return (b.updatedAt || 0) - (a.updatedAt || 0);
       }
-      if (sortBy === "status") {
-        const orderA =
-          STATUS_SORT_ORDER[a.reviewStatus || "pending_review"] ?? 0;
-        const orderB =
-          STATUS_SORT_ORDER[b.reviewStatus || "pending_review"] ?? 0;
+      if (
+        sortBy === "status_pending" ||
+        sortBy === "status_reviewing" ||
+        sortBy === "status_accepted"
+      ) {
+        const orderMap = STATUS_SORT_ORDERS[sortBy];
+        const orderA = orderMap[a.reviewStatus || "pending_review"] ?? 0;
+        const orderB = orderMap[b.reviewStatus || "pending_review"] ?? 0;
         if (orderA !== orderB) return orderA - orderB;
       }
       const numDiff = getGroupNumber(a.groupId) - getGroupNumber(b.groupId);
@@ -298,25 +311,37 @@ export default function SubmissionsOverview() {
                   type="button"
                   onClick={() =>
                     setSortBy((prev) =>
-                      prev === "status" ? "group" : "status"
+                      prev === "status_pending"
+                        ? "status_reviewing"
+                        : prev === "status_reviewing"
+                        ? "status_accepted"
+                        : prev === "status_accepted"
+                        ? "group"
+                        : "status_pending"
                     )
                   }
                   className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider text-xs text-slate-600 hover:text-emerald-600 transition-colors cursor-pointer"
-                  title={
-                    sortBy === "status"
-                      ? "Sorted by Pending first. Click to return to normal group order."
-                      : "Click to sort by Pending status first."
-                  }
+                  title="Click to cycle status sort: Pending → Reviewing → Accepted → Normal"
                 >
                   <span>Status</span>
                   <span
                     className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] normal-case tracking-normal ${
-                      sortBy === "status"
+                      sortBy === "status_pending"
                         ? "bg-amber-50 text-amber-700 border-amber-200"
+                        : sortBy === "status_reviewing"
+                        ? "bg-blue-50 text-blue-600 border-blue-200"
+                        : sortBy === "status_accepted"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                         : "bg-slate-100 text-slate-600 border-slate-200"
                     }`}
                   >
-                    {sortBy === "status" ? "Pending ↑" : "Normal"}
+                    {sortBy === "status_pending"
+                      ? "Pending ↑"
+                      : sortBy === "status_reviewing"
+                      ? "Reviewing ↑"
+                      : sortBy === "status_accepted"
+                      ? "Accepted ↑"
+                      : "Normal"}
                   </span>
                 </button>
               </th>
@@ -376,7 +401,7 @@ export default function SubmissionsOverview() {
                           sub.reviewStatus === "review_done"
                             ? "badge-success"
                             : sub.reviewStatus === "under_review"
-                            ? "badge-info"
+                            ? "bg-blue-50 text-blue-600 border border-blue-200"
                             : "badge-warning"
                         }`}
                       >
