@@ -44,31 +44,47 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Mark any matching pending reset request(s) as resolved
-    if (requestId) {
-      await adminDb.collection("passwordResetRequests").doc(requestId).update({
-        status: "resolved",
-        resolvedAction: "reallocated",
-        resolvedAt: Date.now(),
-      });
-    } else if (batchId && groupId) {
-      const pendingSnap = await adminDb
-        .collection("passwordResetRequests")
-        .where("batchId", "==", batchId)
-        .where("groupId", "==", groupId)
-        .where("status", "==", "pending")
-        .get();
+    const resolvedPayload = {
+      status: "resolved",
+      resolvedAction: "reallocated",
+      resolvedAt: Date.now(),
+    };
 
+    if (requestId) {
+      await adminDb
+        .collection("passwordResetRequests")
+        .doc(requestId)
+        .update(resolvedPayload);
+    }
+
+    const pendingByStudent = await adminDb
+      .collection("passwordResetRequests")
+      .where("studentId", "==", studentId)
+      .where("status", "==", "pending")
+      .get();
+
+    const pendingByGroup =
+      batchId && groupId
+        ? await adminDb
+            .collection("passwordResetRequests")
+            .where("batchId", "==", batchId)
+            .where("groupId", "==", groupId)
+            .where("status", "==", "pending")
+            .get()
+        : null;
+
+    const toResolve = new Map<string, FirebaseFirestore.DocumentReference>();
+    pendingByStudent.docs.forEach((d) => {
+      if (d.id !== requestId) toResolve.set(d.id, d.ref);
+    });
+    pendingByGroup?.docs.forEach((d) => {
+      if (d.id !== requestId) toResolve.set(d.id, d.ref);
+    });
+
+    if (toResolve.size > 0) {
       const batchWrite = adminDb.batch();
-      pendingSnap.docs.forEach((docSnap) => {
-        batchWrite.update(docSnap.ref, {
-          status: "resolved",
-          resolvedAction: "reallocated",
-          resolvedAt: Date.now(),
-        });
-      });
-      if (!pendingSnap.empty) {
-        await batchWrite.commit();
-      }
+      toResolve.forEach((ref) => batchWrite.update(ref, resolvedPayload));
+      await batchWrite.commit();
     }
 
     return NextResponse.json({ success: true });

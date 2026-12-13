@@ -70,11 +70,28 @@ export default function RegisterPage() {
     fetchBatches();
   }, []);
 
+  const handleYearChange = (newYear: number) => {
+    setYear(newYear);
+    const hasCurrentSem = batches.some(
+      (b) => b.year === newYear && b.batchNumber === semester
+    );
+    if (!hasCurrentSem) {
+      const firstForYear = batches
+        .filter((b) => b.year === newYear)
+        .sort((a, b) => a.batchNumber - b.batchNumber)[0];
+      if (firstForYear) {
+        setSemester(firstForYear.batchNumber);
+      }
+    }
+  };
+
   // When year or semester changes, find the matching batch and show ONLY unregistered groups
   useEffect(() => {
-    const matchingBatch = batches.find(
-      (b) => b.year === year && b.batchNumber === semester
-    );
+    const matchingBatch =
+      batches.find((b) => b.year === year && b.batchNumber === semester) ||
+      batches
+        .filter((b) => b.year === year)
+        .sort((a, b) => a.batchNumber - b.batchNumber)[0];
     if (!matchingBatch) {
       setBatchId("");
       setAvailableGroups([]);
@@ -292,7 +309,7 @@ export default function RegisterPage() {
                 batches={batches}
                 fetchingBatches={fetchingBatches}
                 year={year}
-                onYearChange={setYear}
+                onYearChange={handleYearChange}
                 semester={semester}
                 onSemesterChange={setSemester}
                 groupId={groupId}

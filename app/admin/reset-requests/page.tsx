@@ -5,10 +5,9 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/lib/AuthContext";
 import {
   collection,
-  query,
-  where,
   getDocs,
   updateDoc,
+  deleteDoc,
   doc,
 } from "firebase/firestore";
 import { PasswordResetRequest } from "@/lib/types";
@@ -17,12 +16,17 @@ import {
   FaUserSlash,
   FaTimes,
   FaCheckCircle,
+  FaHistory,
 } from "react-icons/fa";
 import ConfirmationModal from "@/components/ConfirmationModal";
 
 export default function ResetRequestsPage() {
   const { user } = useAuth();
   const [requests, setRequests] = useState<PasswordResetRequest[]>([]);
+  const [historyRequests, setHistoryRequests] = useState<
+    PasswordResetRequest[]
+  >([]);
+  const [showHistory, setShowHistory] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -42,15 +46,24 @@ export default function ResetRequestsPage() {
   const fetchRequests = async () => {
     setLoading(true);
     try {
-      const q = query(
-        collection(db, "passwordResetRequests"),
-        where("status", "==", "pending")
+      const snap = await getDocs(collection(db, "passwordResetRequests"));
+      const all = snap.docs.map(
+        (d) => ({ id: d.id, ...d.data() } as PasswordResetRequest)
       );
-      const snap = await getDocs(q);
-      const data = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() } as PasswordResetRequest))
+
+      const pending = all
+        .filter((r) => r.status === "pending")
         .sort((a, b) => b.createdAt - a.createdAt);
-      setRequests(data);
+
+      const history = all
+        .filter((r) => r.status === "resolved" || r.status === "dismissed")
+        .sort(
+          (a, b) =>
+            (b.resolvedAt || b.createdAt) - (a.resolvedAt || a.createdAt)
+        );
+
+      setRequests(pending);
+      setHistoryRequests(history);
     } catch (err) {
       console.error("Error fetching reset requests:", err);
       setError("Failed to load password reset requests.");
@@ -87,13 +100,27 @@ export default function ResetRequestsPage() {
       const contentType = res.headers.get("content-type") || "";
       const data = contentType.includes("application/json")
         ? await res.json()
-        : { error: `Server error (${res.status}). Check Vercel environment variables (FIREBASE_SERVICE_ACCOUNT_KEY / FIREBASE_CLIENT_EMAIL).` };
+        : {
+            error: `Server error (${res.status}). Check Vercel environment variables (FIREBASE_SERVICE_ACCOUNT_KEY / FIREBASE_CLIENT_EMAIL).`,
+          };
       if (!res.ok) {
         throw new Error(data.error || "Failed to reset password.");
       }
 
+      const target = resetTarget;
+      setRequests((prev) => prev.filter((r) => r.id !== target.id));
+      setHistoryRequests((prev) => [
+        {
+          ...target,
+          status: "resolved",
+          resolvedAction: "password_reset",
+          resolvedAt: Date.now(),
+        },
+        ...prev,
+      ]);
+
       setSuccessMsg(
-        `Password updated for Group ${resetTarget.groupId} (${resetTarget.studentName}). Share the new password with the group.`
+        `Password updated for Group ${target.groupId} (${target.studentName}). Share the new password with the group.`
       );
       setResetTarget(null);
       setNewPassword("");
@@ -131,13 +158,27 @@ export default function ResetRequestsPage() {
       const contentType = res.headers.get("content-type") || "";
       const data = contentType.includes("application/json")
         ? await res.json()
-        : { error: `Server error (${res.status}). Check Vercel environment variables (FIREBASE_SERVICE_ACCOUNT_KEY / FIREBASE_CLIENT_EMAIL).` };
+        : {
+            error: `Server error (${res.status}). Check Vercel environment variables (FIREBASE_SERVICE_ACCOUNT_KEY / FIREBASE_CLIENT_EMAIL).`,
+          };
       if (!res.ok) {
         throw new Error(data.error || "Failed to reallocate group.");
       }
 
+      const target = reallocateTarget;
+      setRequests((prev) => prev.filter((r) => r.id !== target.id));
+      setHistoryRequests((prev) => [
+        {
+          ...target,
+          status: "resolved",
+          resolvedAction: "reallocated",
+          resolvedAt: Date.now(),
+        },
+        ...prev,
+      ]);
+
       setSuccessMsg(
-        `Group ${reallocateTarget.groupId} has been reallocated to unregistered. The student can now register again.`
+        `Group ${target.groupId} has been reallocated to unregistered. The student can now register again.`
       );
       setReallocateTarget(null);
       await fetchRequests();
@@ -150,26 +191,67 @@ export default function ResetRequestsPage() {
     }
   };
 
-  const handleDismiss = async (requestId: string) => {
+  const handleDismiss = async (req: PasswordResetRequest) => {
     try {
-      await updateDoc(doc(db, "passwordResetRequests", requestId), {
+      await updateDoc(doc(db, "passwordResetRequests", req.id), {
         status: "dismissed",
         resolvedAt: Date.now(),
       });
-      setRequests((prev) => prev.filter((r) => r.id !== requestId));
+      setRequests((prev) => prev.filter((r) => r.id !== req.id));
+      setHistoryRequests((prev) => [
+        { ...req, status: "dismissed", resolvedAt: Date.now() },
+        ...prev,
+      ]);
     } catch (err) {
       console.error("Failed to dismiss request:", err);
     }
   };
 
+  const handleDismissHistory = async (requestId: string) => {
+    try {
+      await deleteDoc(doc(db, "passwordResetRequests", requestId));
+      setHistoryRequests((prev) => prev.filter((r) => r.id !== requestId));
+    } catch (err) {
+      console.error("Failed to remove history item:", err);
+    }
+  };
+
+  const displayedList = showHistory ? historyRequests : requests;
+
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold mb-2">Password Reset Requests</h1>
-        <p className="text-secondary">
-          Review student password reset requests—set a new password manually or
-          reallocate the group back to unregistered.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold mb-2">Password Reset Requests</h1>
+          <p className="text-secondary">
+            {showHistory
+              ? "History of previously resolved and dismissed password reset requests."
+              : "Review student password reset requests—set a new password manually or reallocate the group back to unregistered."}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowHistory((prev) => !prev)}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold border transition-all cursor-pointer self-start sm:self-auto ${
+            showHistory
+              ? "bg-[#051329] text-white border-[#051329] shadow-sm"
+              : "bg-white text-slate-700 border-slate-200 hover:border-emerald-400 hover:text-emerald-700"
+          }`}
+          title={showHistory ? "Back to Pending Requests" : "View Request History"}
+        >
+          <FaHistory size={14} />
+          <span>{showHistory ? "Pending Requests" : "History"}</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+              showHistory
+                ? "bg-white/20 text-white"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            {showHistory ? requests.length : historyRequests.length}
+          </span>
+        </button>
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
@@ -183,24 +265,28 @@ export default function ResetRequestsPage() {
               <div key={i} className="glass-card h-24 skeleton" />
             ))}
         </div>
-      ) : requests.length === 0 ? (
+      ) : displayedList.length === 0 ? (
         <div className="glass-card p-12 text-center">
           <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3">
-            <FaCheckCircle size={22} />
+            {showHistory ? <FaHistory size={20} /> : <FaCheckCircle size={22} />}
           </div>
           <h2 className="text-lg font-bold text-slate-900">
-            All Caught Up
+            {showHistory ? "No History Yet" : "All Caught Up"}
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            There are no pending password reset requests right now.
+            {showHistory
+              ? "Resolved and dismissed password reset requests will appear here."
+              : "There are no pending password reset requests right now."}
           </p>
         </div>
       ) : (
         <div className="space-y-4">
-          {requests.map((req) => (
+          {displayedList.map((req) => (
             <div
               key={req.id}
-              className="glass-card p-5 sm:p-6 border-l-4 border-l-amber-500 flex flex-col md:flex-row md:items-center justify-between gap-4"
+              className={`glass-card p-5 sm:p-6 border-l-4 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                showHistory ? "border-l-slate-300" : "border-l-amber-500"
+              }`}
             >
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -213,6 +299,23 @@ export default function ResetRequestsPage() {
                   <span className="text-xs font-medium text-slate-500">
                     • {req.batchName}
                   </span>
+                  {showHistory && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                        req.status === "dismissed"
+                          ? "bg-slate-100 text-slate-600"
+                          : req.resolvedAction === "reallocated"
+                          ? "bg-rose-50 text-rose-700 border border-rose-200"
+                          : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      }`}
+                    >
+                      {req.status === "dismissed"
+                        ? "Dismissed"
+                        : req.resolvedAction === "reallocated"
+                        ? "Reallocated"
+                        : "Password Reset"}
+                    </span>
+                  )}
                 </div>
                 {req.reason && (
                   <p className="text-sm text-slate-600 mt-1.5">
@@ -221,30 +324,51 @@ export default function ResetRequestsPage() {
                 )}
                 <p className="text-xs text-slate-400 mt-1.5">
                   Requested {new Date(req.createdAt).toLocaleString()}
+                  {showHistory && req.resolvedAt
+                    ? ` • Processed ${new Date(req.resolvedAt).toLocaleString()}`
+                    : ""}
                 </p>
               </div>
 
               <div className="flex flex-wrap gap-2 shrink-0">
                 <button
                   type="button"
+                  disabled={showHistory}
                   onClick={() => {
+                    if (showHistory) return;
                     setResetTarget(req);
                     setNewPassword("");
                   }}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                    showHistory
+                      ? "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
+                      : "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                  }`}
                 >
                   <FaKey size={11} /> Reset Password
                 </button>
                 <button
                   type="button"
-                  onClick={() => setReallocateTarget(req)}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  disabled={showHistory}
+                  onClick={() => {
+                    if (showHistory) return;
+                    setReallocateTarget(req);
+                  }}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                    showHistory
+                      ? "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
+                      : "bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                  }`}
                 >
                   <FaUserSlash size={11} /> Reallocate to Unregistered
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDismiss(req.id)}
+                  onClick={() =>
+                    showHistory
+                      ? handleDismissHistory(req.id)
+                      : handleDismiss(req)
+                  }
                   className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
                 >
                   Dismiss

@@ -92,9 +92,26 @@ export default function StudentLoginPage() {
     fetchBatches();
   }, []);
 
-  const matchingBatch = batches.find(
-    (b) => b.year === year && b.batchNumber === semester
-  );
+  const handleYearChange = (newYear: number) => {
+    setYear(newYear);
+    const hasCurrentSem = batches.some(
+      (b) => b.year === newYear && b.batchNumber === semester
+    );
+    if (!hasCurrentSem) {
+      const firstForYear = batches
+        .filter((b) => b.year === newYear)
+        .sort((a, b) => a.batchNumber - b.batchNumber)[0];
+      if (firstForYear) {
+        setSemester(firstForYear.batchNumber);
+      }
+    }
+  };
+
+  const matchingBatch =
+    batches.find((b) => b.year === year && b.batchNumber === semester) ||
+    batches
+      .filter((b) => b.year === year)
+      .sort((a, b) => a.batchNumber - b.batchNumber)[0];
 
   // Fetch ONLY registered groups for the selected batch
   useEffect(() => {
@@ -178,6 +195,7 @@ export default function StudentLoginPage() {
         return;
       }
 
+      const trimmedReason = resetReason.trim();
       await addDoc(collection(db, "passwordResetRequests"), {
         batchId: matchingBatch.id,
         batchName: matchingBatch.name,
@@ -186,7 +204,7 @@ export default function StudentLoginPage() {
         groupId,
         studentId: student.id,
         studentName: student.name,
-        reason: resetReason.trim() || undefined,
+        ...(trimmedReason ? { reason: trimmedReason } : {}),
         status: "pending",
         createdAt: Date.now(),
       });
@@ -320,7 +338,7 @@ export default function StudentLoginPage() {
                 batches={batches}
                 fetchingBatches={fetchingBatches}
                 year={year}
-                onYearChange={setYear}
+                onYearChange={handleYearChange}
                 semester={semester}
                 onSemesterChange={setSemester}
                 groupId={groupId}
