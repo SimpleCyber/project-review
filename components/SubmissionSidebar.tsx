@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { FaTimes, FaGithub, FaLink, FaYoutube, FaFilePdf, FaImage, FaUserFriends, FaUserGraduate, FaIdCard, FaEnvelope, FaExpand, FaFilePowerpoint, FaFileAlt, FaFileContract, FaTag, FaCheckCircle, FaClock, FaSearch, FaCopyright, FaFileImage, FaBook, FaBan, FaPhone } from "react-icons/fa";
+import { FaTimes, FaGithub, FaLink, FaYoutube, FaFilePdf, FaImage, FaUserFriends, FaUserGraduate, FaIdCard, FaEnvelope, FaExpand, FaFilePowerpoint, FaFileAlt, FaFileContract, FaTag, FaCheckCircle, FaClock, FaSearch, FaCopyright, FaFileImage, FaBook, FaBan, FaPhone, FaChevronLeft, FaChevronRight } from "react-icons/fa";
 import Link from "next/link";
 import { Submission, Student, Batch, ReviewStatus } from "@/lib/types";
 import { useAuth } from "@/lib/AuthContext";
@@ -28,13 +28,28 @@ export default function SubmissionSidebar({ isOpen, onClose, submission, student
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [reviewComment, setReviewComment] = useState(submission?.reviewComment || "");
   const [showCommentInput, setShowCommentInput] = useState(false);
-  const [expandedImage, setExpandedImage] = useState<string | null>(null);
+  const [expandedImageIndex, setExpandedImageIndex] = useState<number | null>(null);
   const [showAllScreenshots, setShowAllScreenshots] = useState(false);
 
   useEffect(() => {
     setReviewComment(submission?.reviewComment || "");
     setShowCommentInput(false);
+    setExpandedImageIndex(null);
   }, [submission?.id, submission?.reviewComment]);
+
+  useEffect(() => {
+    if (expandedImageIndex === null || !submission?.screenshotUrls?.length) return;
+    const total = submission.screenshotUrls.length;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpandedImageIndex(null);
+      else if (e.key === "ArrowLeft")
+        setExpandedImageIndex((prev) => (prev === null ? null : (prev - 1 + total) % total));
+      else if (e.key === "ArrowRight")
+        setExpandedImageIndex((prev) => (prev === null ? null : (prev + 1) % total));
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [expandedImageIndex, submission?.screenshotUrls?.length]);
 
   if (!isOpen || !submission) return null;
 
@@ -253,7 +268,7 @@ export default function SubmissionSidebar({ isOpen, onClose, submission, student
                       src={url} 
                       alt={`Screenshot ${i}`} 
                       className="rounded-xl border cursor-pointer hover:scale-105 transition-transform" 
-                      onClick={() => setExpandedImage(url)}
+                      onClick={() => setExpandedImageIndex(i)}
                     />
                   ))}
                 </div>
@@ -317,18 +332,77 @@ export default function SubmissionSidebar({ isOpen, onClose, submission, student
             </div>
           </div>
       </div>
-      {expandedImage && (
-        <div 
-          className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4 cursor-zoom-out animate-fade-in backdrop-blur-sm"
-          onClick={() => setExpandedImage(null)}
-        >
-          <img 
-            src={expandedImage} 
-            alt="Expanded Screenshot" 
-            className="max-w-full max-h-full object-contain rounded-xl shadow-2xl" 
-          />
-        </div>
-      )}
+      {expandedImageIndex !== null &&
+        submission.screenshotUrls &&
+        submission.screenshotUrls[expandedImageIndex] && (
+          <div
+            className="fixed inset-0 z-[100] bg-black/85 flex items-center justify-center p-4 sm:p-10 animate-fade-in backdrop-blur-sm"
+            onClick={() => setExpandedImageIndex(null)}
+          >
+            {/* Top-Right Close Button */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setExpandedImageIndex(null);
+              }}
+              className="fixed top-5 right-5 z-10 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
+              aria-label="Close image preview"
+            >
+              <FaTimes size={18} />
+            </button>
+
+            {/* Left Navigation Button */}
+            {submission.screenshotUrls.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const total = submission.screenshotUrls.length;
+                  setExpandedImageIndex((prev) =>
+                    prev === null ? 0 : (prev - 1 + total) % total
+                  );
+                }}
+                className="fixed left-4 sm:left-6 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                aria-label="Previous image"
+              >
+                <FaChevronLeft size={18} />
+              </button>
+            )}
+
+            <img
+              src={submission.screenshotUrls[expandedImageIndex]}
+              alt={`Expanded Screenshot ${expandedImageIndex + 1}`}
+              className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            />
+
+            {/* Right Navigation Button */}
+            {submission.screenshotUrls.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const total = submission.screenshotUrls.length;
+                  setExpandedImageIndex((prev) =>
+                    prev === null ? 0 : (prev + 1) % total
+                  );
+                }}
+                className="fixed right-4 sm:right-6 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                aria-label="Next image"
+              >
+                <FaChevronRight size={18} />
+              </button>
+            )}
+
+            {/* Image Counter */}
+            {submission.screenshotUrls.length > 1 && (
+              <div className="fixed bottom-5 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-black/60 text-white text-xs font-semibold border border-white/15">
+                {expandedImageIndex + 1} / {submission.screenshotUrls.length}
+              </div>
+            )}
+          </div>
+        )}
     </>
   );
 }
