@@ -76,20 +76,27 @@ export default function SubmissionDetail() {
     }
   };
 
-  const handleSaveReviewComment = async () => {
+  const handleSaveReviewComment = async (markDone = false) => {
     if (!submission) return;
     setUpdatingStatus(true);
     try {
-      await updateDoc(doc(db, "submissions", submission.id), { 
-        reviewStatus: "review_done" as ReviewStatus, 
-        reviewComment 
+      const nextStatus: ReviewStatus = markDone
+        ? "review_done"
+        : submission.reviewStatus || "pending_review";
+      await updateDoc(doc(db, "submissions", submission.id), {
+        reviewStatus: nextStatus,
+        reviewComment,
       });
-      setSubmission({ ...submission, reviewStatus: "review_done", reviewComment });
+      setSubmission({
+        ...submission,
+        reviewStatus: nextStatus,
+        reviewComment,
+      });
       setShowCommentInput(false);
-    } catch (err) { 
-      console.error(err); 
-    } finally { 
-      setUpdatingStatus(false); 
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setUpdatingStatus(false);
     }
   };
 
@@ -159,8 +166,8 @@ export default function SubmissionDetail() {
                 rel="noopener noreferrer"
                 className="flex items-center gap-4 p-4 rounded-xl bg-bg-primary border hover:border-accent transition-all"
               >
-                <div className="w-12 h-12 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-400"><FaGithub size={24} /></div>
-                <div><p className="text-xs text-text-muted font-bold uppercase">Repository</p><p className="font-semibold text-sm">View GitHub</p></div>
+                <div className="w-12 h-12 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-400 shrink-0"><FaGithub size={24} /></div>
+                <div className="min-w-0"><p className="text-xs text-text-muted font-bold uppercase">Repository</p><p className="font-semibold text-sm truncate">{submission.githubUrl}</p></div>
               </a>
             ) : (
               <div className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-slate-400">
@@ -322,9 +329,9 @@ export default function SubmissionDetail() {
             )}
 
             {submission.reviewComment && (
-              <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
+              <div className="mb-4 p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
                 <p className="text-[10px] text-emerald-600 font-bold uppercase mb-2">Faculty Comment</p>
-                <p className="text-sm text-gray-800">{submission.reviewComment}</p>
+                <p className="text-sm text-gray-800 whitespace-pre-wrap">{submission.reviewComment}</p>
               </div>
             )}
 
@@ -348,21 +355,49 @@ export default function SubmissionDetail() {
                 })}
               </div>
 
-              {showCommentInput && (
-                <div className="mt-4 p-4 bg-bg-primary rounded-xl border animate-fade-in">
-                  <textarea 
-                    className="input text-sm mb-3" 
-                    rows={4} 
-                    placeholder="Enter official review feedback..." 
-                    value={reviewComment} 
-                    onChange={(e) => setReviewComment(e.target.value)} 
-                  />
-                  <div className="flex gap-2">
-                    <button onClick={handleSaveReviewComment} disabled={updatingStatus} className="btn btn-primary w-full btn-sm"><FaCheckCircle /> Save Feedback</button>
-                    <button onClick={() => setShowCommentInput(false)} className="btn btn-secondary btn-sm px-4"><FaTimes size={12} /></button>
-                  </div>
+              <div className="pt-3 border-t border-border">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Faculty Comment</p>
+                  {!showCommentInput && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCommentInput(true)}
+                      className="text-xs font-bold text-emerald-600 hover:underline cursor-pointer"
+                    >
+                      {submission.reviewComment ? "Edit Comment" : "+ Add Comment"}
+                    </button>
+                  )}
                 </div>
-              )}
+
+                {showCommentInput && (
+                  <div className="p-4 bg-bg-primary rounded-xl border animate-fade-in">
+                    <textarea 
+                      className="input text-sm mb-3" 
+                      rows={4} 
+                      placeholder="Enter official review feedback..." 
+                      value={reviewComment} 
+                      onChange={(e) => setReviewComment(e.target.value)} 
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveReviewComment(currentStatus !== "review_done")}
+                        disabled={updatingStatus}
+                        className="btn btn-primary flex-1 btn-sm"
+                      >
+                        <FaCheckCircle /> Save Feedback
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowCommentInput(false)}
+                        className="btn btn-secondary btn-sm px-4"
+                      >
+                        <FaTimes size={12} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 

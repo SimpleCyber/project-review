@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { FaTimes, FaGithub, FaLink, FaYoutube, FaFilePdf, FaImage, FaUserFriends, FaUserGraduate, FaIdCard, FaEnvelope, FaExpand, FaFilePowerpoint, FaFileAlt, FaFileContract, FaTag, FaCheckCircle, FaClock, FaSearch, FaCopyright, FaFileImage, FaBook, FaBan, FaPhone } from "react-icons/fa";
 import Link from "next/link";
 import { Submission, Student, Batch, ReviewStatus } from "@/lib/types";
@@ -31,6 +31,11 @@ export default function SubmissionSidebar({ isOpen, onClose, submission, student
   const [expandedImage, setExpandedImage] = useState<string | null>(null);
   const [showAllScreenshots, setShowAllScreenshots] = useState(false);
 
+  useEffect(() => {
+    setReviewComment(submission?.reviewComment || "");
+    setShowCommentInput(false);
+  }, [submission?.id, submission?.reviewComment]);
+
   if (!isOpen || !submission) return null;
 
   const currentStatus = submission.reviewStatus || "pending_review";
@@ -51,15 +56,21 @@ export default function SubmissionSidebar({ isOpen, onClose, submission, student
     finally { setUpdatingStatus(false); }
   };
 
-  const handleSaveReviewComment = async () => {
+  const handleSaveReviewComment = async (markDone = false) => {
     setUpdatingStatus(true);
     try {
-      await updateDoc(doc(db, "submissions", submission.id), { reviewStatus: "review_done" as ReviewStatus, reviewComment });
-      submission.reviewStatus = "review_done";
+      const nextStatus: ReviewStatus = markDone
+        ? "review_done"
+        : submission.reviewStatus || "pending_review";
+      await updateDoc(doc(db, "submissions", submission.id), {
+        reviewStatus: nextStatus,
+        reviewComment,
+      });
+      submission.reviewStatus = nextStatus;
       submission.reviewComment = reviewComment;
       setShowCommentInput(false);
-      if (onStatusUpdate) onStatusUpdate(submission.id, "review_done", reviewComment);
-    } catch (err) { console.error(err); } 
+      if (onStatusUpdate) onStatusUpdate(submission.id, nextStatus, reviewComment);
+    } catch (err) { console.error(err); }
     finally { setUpdatingStatus(false); }
   };
 
@@ -125,12 +136,24 @@ export default function SubmissionSidebar({ isOpen, onClose, submission, student
                       );
                     })}
                   </div>
+                  <div className="flex items-center justify-between pt-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Faculty Comment</span>
+                    {!showCommentInput && (
+                      <button
+                        type="button"
+                        onClick={() => setShowCommentInput(true)}
+                        className="text-xs font-bold text-emerald-600 hover:underline cursor-pointer"
+                      >
+                        {submission.reviewComment ? "Edit Comment" : "+ Add Comment"}
+                      </button>
+                    )}
+                  </div>
                   {showCommentInput && (
-                    <div className="mt-4 p-4 bg-gray-50 rounded-xl border">
+                    <div className="mt-2 p-4 bg-gray-50 rounded-xl border">
                       <textarea className="w-full p-3 border rounded-lg text-sm bg-white" rows={3} placeholder="Review comments..." value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} />
                       <div className="flex gap-2 mt-2">
-                        <button onClick={handleSaveReviewComment} disabled={updatingStatus} className="btn btn-primary btn-sm"><FaCheckCircle /> Save & Mark Done</button>
-                        <button onClick={() => setShowCommentInput(false)} className="btn btn-secondary btn-sm">Cancel</button>
+                        <button type="button" onClick={() => handleSaveReviewComment(currentStatus !== "review_done")} disabled={updatingStatus} className="btn btn-primary btn-sm"><FaCheckCircle /> Save Comment</button>
+                        <button type="button" onClick={() => setShowCommentInput(false)} className="btn btn-secondary btn-sm">Cancel</button>
                       </div>
                     </div>
                   )}
@@ -151,8 +174,8 @@ export default function SubmissionSidebar({ isOpen, onClose, submission, student
                   rel="noopener noreferrer"
                   className="flex items-center gap-4 p-4 rounded-2xl bg-white border hover:shadow-md"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-gray-50 flex items-center justify-center text-gray-600"><FaGithub size={22} /></div>
-                  <div><p className="text-[10px] font-bold text-gray-400 uppercase">Repo</p><p className="font-bold text-sm">View GitHub</p></div>
+                  <div className="w-12 h-12 rounded-xl bg-gray-50 flex items-center justify-center text-gray-600 shrink-0"><FaGithub size={22} /></div>
+                  <div className="min-w-0"><p className="text-[10px] font-bold text-gray-400 uppercase">Repo</p><p className="font-bold text-sm truncate">{submission.githubUrl}</p></div>
                 </a>
               ) : (
                 <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-slate-400">
