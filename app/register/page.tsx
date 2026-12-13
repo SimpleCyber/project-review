@@ -40,8 +40,14 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [fetchingBatches, setFetchingBatches] = useState(true);
 
-  const { register } = useAuth();
+  const { register, user, isAdmin, loading: authLoading } = useAuth();
   const router = useRouter();
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      router.replace(isAdmin ? "/admin" : "/dashboard");
+    }
+  }, [user, isAdmin, authLoading, router]);
 
   useEffect(() => {
     async function fetchBatches() {

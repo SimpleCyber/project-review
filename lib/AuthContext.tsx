@@ -100,12 +100,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ) {
     const email = makeEmail(year, semester, groupId);
     const cred = await createUserWithEmailAndPassword(auth, email, password);
-    await setDoc(doc(db, "students", cred.user.uid), {
+    const newStudent: Omit<Student, "id"> = {
       groupId,
       batchId,
       name,
       createdAt: Date.now(),
-    });
+    };
+    await setDoc(doc(db, "students", cred.user.uid), newStudent);
+    setStudentData({ id: cred.user.uid, ...newStudent });
   }
 
   async function logout() {

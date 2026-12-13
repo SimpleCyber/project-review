@@ -22,13 +22,23 @@ import {
   FaShieldAlt,
 } from "react-icons/fa";
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/AuthContext";
 
 export default function LandingPage() {
+  const { user, isAdmin, loading: authLoading } = useAuth();
+  const router = useRouter();
   const [repoStats, setRepoStats] = useState({ stars: 0, forks: 0 });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [checkoutEmail, setCheckoutEmail] = useState("");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      router.replace(isAdmin ? "/admin" : "/dashboard");
+    }
+  }, [user, isAdmin, authLoading, router]);
 
   const handleBuyResources = async (e: React.FormEvent) => {
     e.preventDefault();
